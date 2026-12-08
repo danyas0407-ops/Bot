@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Магазин сервера | Авто-выдача</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background: #121417; color: #fff; margin: 0; padding: 20px; }
+    .container { max-width: 900px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #2b303a; padding-bottom: 15px; margin-bottom: 25px; }
+    h1 { margin: 0; color: #50fa7b; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; }
+    .card { background: #1e2229; border: 1px solid #2f3542; border-radius: 12px; padding: 20px; text-align: center; transition: 0.2s; }
+    .card:hover { border-color: #50fa7b; transform: translateY(-3px); }
+    .card h3 { margin: 10px 0; }
+    .price { color: #50fa7b; font-size: 1.2em; font-weight: bold; margin-bottom: 15px; }
+    button { background: #50fa7b; color: #121417; border: none; padding: 10px 18px; border-radius: 8px; font-weight: bold; cursor: pointer; width: 100%; font-size: 1em; }
+    button:hover { background: #3ae364; }
+    button.danger { background: #ff5555; color: #fff; margin-top: 8px; }
+    .cart-box { background: #1e2229; border: 2px solid #50fa7b; border-radius: 12px; padding: 20px; margin-top: 30px; }
+    input { width: 100%; padding: 12px; margin: 10px 0; border-radius: 8px; border: 1px solid #444; background: #121417; color: #fff; font-size: 1em; }
+    .cart-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #2f3542; }
+    .status-box { background: #282a36; border-left: 5px solid #f1fa8c; padding: 20px; border-radius: 8px; margin-top: 25px; display: none; }
+    .status-done { border-left-color: #50fa7b; background: #192e22; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>💎 Магазин у Бота</h1>
+    <div>Оплата: <b>Изумруды в игре</b></div>
+  </header>
+
+  <div class="grid" id="catalog"></div>
+
+  <div class="cart-box">
+    <h2>🛒 Ваша корзина</h2>
+    <div id="cart-items">Корзина пуста</div>
+    <h3 id="total-price">Итого: 0 изумрудов</h3>
+
+    <input type="text" id="nickname" placeholder="Введите ваш точный ник в Minecraft..." />
+    <button onclick="checkout()">Оформить заказ</button>
+  </div>
+
+  <div class="status-box" id="status-box">
+    <h2 id="status-title">⏳ Ожидание оплаты в игре...</h2>
+    <p id="status-desc"></p>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+<script>
+  const firebaseConfig = {
+    databaseURL: "https://bot-prodafec-default-rtdb.firebaseio.com/"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  const PRODUCTS = [
+    { id: "diamond", name: "Алмаз", price: 2, count: 1 },
+    { id: "golden_apple", name: "Золотое яблоко", price: 3, count: 1 },
+    { id: "ender_pearl", name: "Эндер-жемчуг (4 шт.)", price: 4, count: 4 },
+    { id: "cooked_beef", name: "Стейки (16 шт.)", price: 1, count: 16 },
+    { id: "tnt", name: "Динамит (8 шт.)", price: 5, count: 8 },
+    { id: "netherite_ingot", name: "Незеритовый слиток", price: 15, count: 1 }
+  ];
+
+  let cart = [];
+
+  const catalogEl = document.getElementById("catalog");
+  PRODUCTS.forEach((p, index) => {
+    catalogEl.innerHTML += `
+      <div class="card">
+        <h3>${p.name}</h3>
+        <div class="price">${p.price} 💎</div>
+        <button onclick="addToCart(${index})">В корзину</button>
+      </div>
+    `;
+  });
+
+  function addToCart(index) {
+    cart.push(PRODUCTS[index]);
+    renderCart();
+  }
+
+  function clearCart() {
+    cart = [];
+    renderCart();
+  }
+
+  function renderCart() {
+    const itemsEl = document.getElementById("cart-items");
+    const totalEl = document.getElementById("total-price");
+
+    if (cart.length === 0) {
+      itemsEl.innerHTML = "Корзина пуста";
+      totalEl.innerText = "Итого: 0 изумрудов";
+      return;
+    }
+
+    let html = "";
+    let total = 0;
+    cart.forEach((item) => {
+      total += item.price;
+      html += `<div class="cart-item"><span>${item.name}</span><b>${item.price} 💎</b></div>`;
+    });
+    html += `<button class="danger" onclick="clearCart()">Очистить корзину</button>`;
+
+    itemsEl.innerHTML = html;
+    totalEl.innerText = `Итого: ${total} изумрудов`;
+  }
+
+  function checkout() {
+    const nickname = document.getElementById("nickname").value.trim();
+    if (!nickname) return alert("Введите свой ник в Minecraft!");
+    if (cart.length === 0) return alert("Корзина пуста!");
+
+    const totalEmeralds = cart.reduce((sum, item) => sum + item.price, 0);
+    const orderId = "order_" + Date.now();
+
+    const orderData = {
+      id: orderId,
+      nickname: nickname,
+      items: cart,
+      totalEmeralds: totalEmeralds,
+      paidEmeralds: 0,
+      status: "waiting_payment"
+    };
+
+    db.ref("orders/" + orderId).set(orderData).then(() => {
+      clearCart();
+      listenOrderStatus(orderId, nickname, totalEmeralds);
+    });
+  }
+
+  function listenOrderStatus(orderId, nickname, totalEmeralds) {
+    const box = document.getElementById("status-box");
+    const title = document.getElementById("status-title");
+    const desc = document.getElementById("status-desc");
+
+    box.style.display = "block";
+    box.classList.remove("status-done");
+
+    db.ref("orders/" + orderId).on("value", (snapshot) => {
+      const data = snapshot.val();
+      if (!data) return;
+
+      if (data.status === "waiting_payment") {
+        const left = data.totalEmeralds - (data.paidEmeralds || 0);
+        title.innerText = "⏳ Заказ оформлен! Подойдите к боту в игре";
+        desc.innerHTML = `Игрок: <b>${nickname}</b><br>Подойдите к боту-продавцу и выкиньте ему (клавиша Q) <b>${left} изумрудов</b> (внесено: ${data.paidEmeralds || 0} из ${totalEmeralds}).`;
+      } else if (data.status === "completed") {
+        box.classList.add("status-done");
+        title.innerText = "✅ Товар выдан!";
+        desc.innerHTML = `Спасибо за покупку, <b>${nickname}</b>! Бот выбросил ваш заказ рядом с вами в игре.`;
+      }
+    });
+  }
+</script>
+</body>
+</html>
